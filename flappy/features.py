@@ -21,6 +21,7 @@ FEATURE_NAMES = [
     "Pipe 2 gap offset",
     "Pipe 2 gap size",
     "Pipe 1 gap drift",
+    "Pipe speed",
 ]
 OBS_DIM = len(FEATURE_NAMES)
 
@@ -43,4 +44,6 @@ def observe(core: FlappyCore) -> np.ndarray:
         else:
             vals += [1.2, 0.0, core.current_gap() / 300.0]
     vals.append(pipes[0].vy if pipes else 0.0)
+    # Without this the agent can't tell Hard (fast pipes) from Normal, and its timing is off.
+    vals.append((core.cfg.pipe_speed - 4.2) / 0.7)
     return np.asarray(vals, dtype=np.float32)

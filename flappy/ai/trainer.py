@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..config import GameConfig
+from ..config import DIFFICULTIES, GameConfig
 from ..env import FlappyBirdEnv
 from ..features import OBS_DIM
 from .agent import DQNAgent, DQNConfig
@@ -71,24 +71,29 @@ class Trainer:
         agent: DQNAgent | None = None,
         cfg: GameConfig | None = None,
         dqn_cfg: DQNConfig | None = None,
-        randomize_gap: tuple[float, float] | None = (175.0, 255.0),
-        moving_prob: float = 0.25,
+        randomize_gap: tuple[float, float] | None = (170.0, 255.0),
+        randomize_speed: tuple[float, float] | None = (3.5, 4.9),
+        randomize_spacing: tuple[int, int] | None = (80, 96),
+        moving_prob: float = 0.3,
         train_max_score: int = 200,
         save_path: str | Path | None = "models/best.pt",
         log_csv: str | Path | None = None,
         eval_every: int = 25_000,
-        eval_episodes: int = 10,
-        eval_max_score: int = 1000,
+        eval_episodes: int = 6,
+        eval_max_score: int = 500,
+        eval_difficulties: tuple[str, ...] = ("Normal", "Hard", "Insane"),
         seed: int = 0,
         snapshot_dir: str | Path | None = None,
     ):
         self.env = FlappyBirdEnv(cfg, max_score=train_max_score, randomize_gap=randomize_gap,
+                                 randomize_speed=randomize_speed, randomize_spacing=randomize_spacing,
                                  moving_prob=moving_prob)
         self.agent = agent or DQNAgent(OBS_DIM, 2, dqn_cfg)
         self.save_path = Path(save_path) if save_path else None
         self.eval_every = eval_every
         self.eval_episodes = eval_episodes
         self.eval_max_score = eval_max_score
+        self.eval_difficulties = eval_difficulties
         self.snapshot_dir = Path(snapshot_dir) if snapshot_dir else None
         self.cfg = cfg
         self.stats = TrainStats()
@@ -106,7 +111,8 @@ class Trainer:
             ep = p.with_name(p.stem + "_eval.csv")
             self._eval_f = open(ep, "w", newline="")
             self._eval_csv = csv.writer(self._eval_f)
-            self._eval_csv.writerow(["step", "mean", "min", "max", "scores"])
+            self._eval_csv.writerow(["step", "mean", "min", "max", *[f"mean_{d}" for d in eval_difficulties],
+                                     "scores"])
         self.tb = None
 
     def attach_tensorboard(self, logdir: str) -> bool:
@@ -164,12 +170,20 @@ class Trainer:
         return score
 
     def run_eval(self) -> float:
-        scores = evaluate(self.agent, self.cfg, self.eval_episodes, max_score=self.eval_max_score)
-        mean = float(np.mean(scores))
+        """Greedy test games on every evaluation difficulty; the score is the mean of their means."""
+        per_diff: dict[str, float] = {}
+        scores: list[int] = []
+        for name in self.eval_difficulties:
+            sc = evaluate(self.agent, DIFFICULTIES[name], self.eval_episodes, max_score=self.eval_max_score)
+            per_diff[name] = float(np.mean(sc))
+            scores += sc
+        mean = float(np.mean(list(per_diff.values())))
+        self.last_eval = per_diff
         st = self.stats
         st.evals.append((st.steps, mean))
         if self._csv:
             self._eval_csv.writerow([st.steps, f"{mean:.2f}", min(scores), max(scores),
+                                     *[f"{per_diff[d]:.1f}" for d in self.eval_difficulties],
                                      " ".join(map(str, scores))])
             self._eval_f.flush()
             self._csv_f.flush()
@@ -177,12 +191,12 @@ class Trainer:
             self.tb.add_scalar("eval/mean_score", mean, st.steps)
         if self.snapshot_dir:
             self.agent.save(self.snapshot_dir / f"step_{st.steps:07d}.pt", steps=self.agent.steps,
-                            episodes=st.episodes, eval_mean=mean, eval_scores=scores)
+                            episodes=st.episodes, eval_mean=mean, eval_by_difficulty=per_diff)
         if mean > st.best_eval:
             st.best_eval = mean
             if self.save_path:
                 self.agent.save(self.save_path, steps=self.agent.steps, episodes=st.episodes,
-                                eval_mean=mean, eval_scores=scores)
+                                eval_mean=mean, eval_by_difficulty=per_diff)
         return mean
 
     def close(self) -> None:

@@ -183,11 +183,16 @@ class App:
             path = files[0]
         key = str(path)
         if key not in self._agents:
+            from ..features import OBS_DIM
             try:
-                self._agents[key] = DQNAgent.load(path)
-            except Exception as e:  # missing / corrupt / incompatible checkpoint
+                agent = DQNAgent.load(path)
+            except Exception as e:  # missing / corrupt checkpoint
                 print(f"Could not load {path}: {e}")
                 return None
+            if agent.obs_dim != OBS_DIM:
+                print(f"Skipping {path}: it expects {agent.obs_dim} inputs, the game provides {OBS_DIM}")
+                return None
+            self._agents[key] = agent
         return self._agents[key]
 
     def forget_agent(self, path: Path) -> None:

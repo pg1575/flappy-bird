@@ -32,6 +32,8 @@ class FlappyBirdEnv(gym.Env):
         frame_skip: int = 2,
         max_score: int | None = 500,
         randomize_gap: tuple[float, float] | None = None,
+        randomize_speed: tuple[float, float] | None = None,
+        randomize_spacing: tuple[int, int] | None = None,
         moving_prob: float = 0.0,
         render_mode: str | None = None,
     ):
@@ -42,16 +44,19 @@ class FlappyBirdEnv(gym.Env):
                 happens on the first of them).
             max_score: episode is *truncated* at this score so training
                 doesn't run forever once the agent is good.
+            randomize_gap / randomize_speed / randomize_spacing: if set, each
+                episode samples the gap size, pipe speed (px/frame) or pipe
+                spacing (frames) from this range. Training on a spread of
+                worlds gives one agent that copes with every difficulty.
             moving_prob: chance that an episode uses moving pipes.
-            randomize_gap: if set, each episode samples a gap size in this
-                range. Gives a more robust agent that copes with every
-                difficulty.
         """
         super().__init__()
         self.base_cfg = cfg or GameConfig()
         self.frame_skip = frame_skip
         self.max_score = max_score
         self.randomize_gap = randomize_gap
+        self.randomize_speed = randomize_speed
+        self.randomize_spacing = randomize_spacing
         self.moving_prob = moving_prob
         self.render_mode = render_mode
         self.core = FlappyCore(self.base_cfg)
@@ -62,11 +67,20 @@ class FlappyBirdEnv(gym.Env):
     def reset(self, *, seed: int | None = None, options: dict | None = None):
         super().reset(seed=seed)
         cfg = self.base_cfg
+        rng = self.np_random
+        change: dict = {}
         if self.randomize_gap:
-            lo, hi = self.randomize_gap
-            cfg = cfg.with_(gap_size=float(self.np_random.uniform(lo, hi)))
-        if self.moving_prob and self.np_random.random() < self.moving_prob:
-            cfg = cfg.with_(moving_pipes=True, gap_size=max(cfg.gap_size, 195.0))
+            change["gap_size"] = float(rng.uniform(*self.randomize_gap))
+        if self.randomize_speed:
+            change["pipe_speed"] = float(rng.uniform(*self.randomize_speed))
+        if self.randomize_spacing:
+            lo, hi = self.randomize_spacing
+            change["pipe_spacing_frames"] = int(rng.integers(lo, hi + 1))
+        if self.moving_prob and rng.random() < self.moving_prob:
+            change["moving_pipes"] = True
+            change["gap_size"] = max(change.get("gap_size", cfg.gap_size), 180.0)
+        if change:
+            cfg = cfg.with_(**change)
         self.core.cfg = cfg
         self.core.reset(seed=int(self.np_random.integers(0, 2**31 - 1)))
         return observe(self.core), self._info()

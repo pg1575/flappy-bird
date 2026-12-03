@@ -132,8 +132,10 @@ def gif(seconds: float = 7.0, fps: int = 20, width: int = 640):
     print("wrote", out.relative_to(ROOT), f"({out.stat().st_size / 1e6:.1f} MB)")
 
 
-def curves(runs=(("per", "Prioritized replay (PER)"), ("uniform", "Uniform replay"))):
+def curves(runs=(("final_s0", "seed 0"), ("final_s1", "seed 1")),
+           test_label="mean of Normal, Hard and Insane (capped at 500)", out_name="training_curves.png"):
     import matplotlib
+    import numpy as np
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     plt.rcParams.update({"font.size": 11, "axes.spines.top": False, "axes.spines.right": False})
@@ -146,12 +148,17 @@ def curves(runs=(("per", "Prioritized replay (PER)"), ("uniform", "Uniform repla
         if not log.exists():
             continue
         found = True
-        steps, mean = [], []
+        steps, score = [], []
         with open(log) as f:
             for row in csv.DictReader(f):
                 steps.append(int(row["step"]) / 1000)
-                mean.append(float(row["mean100"]))
-        ax1.plot(steps, mean, color=col, label=label, lw=1.8)
+                score.append(float(row["score"]))
+        steps, score = np.asarray(steps), np.asarray(score)
+        ax1.scatter(steps, score, s=4, color=col, alpha=0.18, linewidths=0)
+        k = 25
+        if len(score) >= k:
+            roll = np.convolve(score, np.ones(k) / k, mode="valid")
+            ax1.plot(steps[k - 1:], roll, color=col, label=label, lw=1.8)
         if ev.exists():
             es, em, lo, hi = [], [], [], []
             with open(ev) as f:
@@ -165,15 +172,15 @@ def curves(runs=(("per", "Prioritized replay (PER)"), ("uniform", "Uniform repla
     if not found:
         print("no runs/*.csv logs found; train first")
         return
-    ax1.set(title="Training: average score (last 100 episodes)", xlabel="training steps (thousands)",
-            ylabel="pipes passed")
-    ax2.set(title="Test: greedy play, 10 fixed seeds (capped at 1000)", xlabel="training steps (thousands)",
+    ax1.set(title="Training episodes (dots) and 25-episode average\n(random worlds, capped at 200)",
+            xlabel="training steps (thousands)", ylabel="pipes passed")
+    ax2.set(title=f"Test: greedy play on fixed seeds\n{test_label}", xlabel="training steps (thousands)",
             ylabel="pipes passed")
     for ax in (ax1, ax2):
         ax.grid(alpha=0.25)
         ax.legend(frameon=False)
     fig.tight_layout()
-    out = DOCS / "training_curves.png"
+    out = DOCS / out_name
     fig.savefig(out)
     print("wrote", out.relative_to(ROOT))
 

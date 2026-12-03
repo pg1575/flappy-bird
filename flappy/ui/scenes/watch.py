@@ -208,9 +208,9 @@ class WatchScene(Scene):
         self.diff_rect = pygame.Rect(x, 76, PX + PW - x, 70)
         stat_card(surf, a, self.diff_rect, "Difficulty (D)", self.app.settings["difficulty"], ACCENT, size=20)
 
-        self.brain.draw_network(surf, pygame.Rect(PX, 156, PW, 260), self.bstate, a)
-        self.brain.draw_inputs(surf, pygame.Rect(PX, 426, PW, 210), self.bstate, a)
-        self.brain.draw_decision(surf, pygame.Rect(PX, 646, PW, 120), self.bstate, a)
+        self.brain.draw_network(surf, pygame.Rect(PX, 156, PW, 248), self.bstate, a)
+        self.brain.draw_inputs(surf, pygame.Rect(PX, 412, PW, 238), self.bstate, a)
+        self.brain.draw_decision(surf, pygame.Rect(PX, 658, PW, 112), self.bstate, a)
         panel(surf, pygame.Rect(PX, 776, PW, 112), alpha=235, radius=12)
         text(surf, "SPEED", a.font(15, pixel=False), (PX + 14, 808), MUTED, anchor="midleft")
         if not v.core.alive and self.dead_t < 50:

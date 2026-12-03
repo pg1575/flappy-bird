@@ -14,9 +14,9 @@ from ..widgets import Button, Selector, panel
 from .base import Scene, is_flap
 
 # Chance per decision that the AI "fumbles" (does the opposite of what it
-# wanted). Calibrated so Rookie is beatable, Pro is a real challenge and
-# Perfect is... perfect.
-AI_LEVELS = {"Rookie": 0.04, "Pro": 0.012, "Perfect": 0.0}
+# wanted). Calibrated with tools/evaluate.py --noise on Normal: Rookie averages
+# about 9 pipes, Pro about 30, and Perfect clears 1000 every time.
+AI_LEVELS = {"Rookie": 0.008, "Pro": 0.0025, "Perfect": 0.0}
 LEVEL_NAMES = list(AI_LEVELS)
 RIGHT_X = C.WORLD_W + 24
 COUNTDOWN = 180
@@ -175,7 +175,8 @@ class VersusScene(Scene):
             dim.fill((10, 12, 20, 150))
             surf.blit(dim, (RIGHT_X, 0))
             text(surf, "CRASHED", a.font(48), (RIGHT_X + 288, 330), BAD, anchor="center", outline=3)
-            text(surf, f"at {ai.core.score} pipes", a.num_font(24), (RIGHT_X + 288, 380), WHITE,
+            n = ai.core.score
+            text(surf, f"at {n} pipe{'' if n == 1 else 's'}", a.num_font(24), (RIGHT_X + 288, 380), WHITE,
                  anchor="center", outline=2)
         # divider + VS badge
         pygame.draw.rect(surf, INK, (C.WORLD_W, 0, 24, C.WORLD_H))
